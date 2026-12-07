@@ -1,8 +1,9 @@
 import os
 from groq import Groq
 
-# Initialize the Groq client
-client = Groq(api_key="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") # Replace with your actual key
+# Cloud agents and local runs supply the key as an environment variable.
+api_key = os.environ.get("GROQ_API_KEY")
+client = Groq(api_key=api_key) if api_key else None
 
 # Chat history (in-memory)
 history = [
@@ -10,15 +11,26 @@ history = [
 ]
 
 def chat_with_ai(user_input, update_callback):
+    if client is None:
+        update_callback("GROQ_API_KEY is not set.")
+        update_callback("", is_final_chunk=True)
+        return ""
+
     history.append({"role": "user", "content": user_input})
 
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",  # Replace with your desired model
-        messages=history,
-        temperature=0.5,
-        max_completion_tokens=32768,
-        stream=True,
-    )
+    try:
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",  # Replace with your desired model
+            messages=history,
+            temperature=0.5,
+            max_completion_tokens=32768,
+            stream=True,
+        )
+    except Exception as exc:
+        history.pop()
+        update_callback(f"Request failed: {exc}")
+        update_callback("", is_final_chunk=True)
+        return ""
 
     full_response = ""
     for chunk in response:  # Iterate directly over the generator
